@@ -7,11 +7,13 @@ set -eu
 BIN="$HOME/.local/bin/argus"
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 ICONS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
-DESKTOP="$APPS/argus.desktop"
-ICON="$ICONS/argus.svg"
+# Named after the window's app id, so the dock matches the window to this entry.
+ID=dev.argus.taskmanager
+DESKTOP="$APPS/$ID.desktop"
+ICON="$ICONS/$ID.svg"
 
 if [ "${1:-}" = "--uninstall" ]; then
-    rm -f "$BIN" "$DESKTOP" "$ICON"
+    rm -f "$BIN" "$DESKTOP" "$ICON" "$APPS/argus.desktop" "$ICONS/argus.svg"
     echo "Removed Argus. Settings stay in ${XDG_CONFIG_HOME:-$HOME/.config}/dev.argus.taskmanager"
     exit 0
 fi
@@ -25,6 +27,8 @@ cargo +stable build --release -p argus --bin argus
 mkdir -p "$(dirname "$BIN")" "$APPS" "$ICONS"
 install -m 755 target/release/argus "$BIN"
 install -m 644 resources/logo.svg "$ICON"
+# Entries from earlier installs used another name.
+rm -f "$APPS/argus.desktop" "$ICONS/argus.svg"
 cat > "$DESKTOP" <<EOF
 [Desktop Entry]
 Type=Application
@@ -32,7 +36,8 @@ Name=Argus
 GenericName=Task Manager
 Comment=Processes, performance and hardware at a glance
 Exec=$BIN
-Icon=argus
+Icon=$ID
+StartupWMClass=$ID
 Terminal=false
 Categories=System;Monitor;
 Keywords=task;process;monitor;cpu;memory;
