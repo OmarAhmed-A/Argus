@@ -122,10 +122,11 @@ impl Drop for Startup {
 
 pub(crate) fn start(started: Instant, entry: Option<Entry>) -> Startup {
     if let Some(entry) = entry {
-        use gpui_windows::ui_activity::{Milestone, observe_startup};
         let timeline = TIMELINE.get_or_init(|| Timeline::new(started, entry));
         timeline.mark(Step::LogReady);
-        observe_startup(|milestone| {
+        #[cfg(windows)]
+        gpui_windows::ui_activity::observe_startup(|milestone| {
+            use gpui_windows::ui_activity::Milestone;
             mark(match milestone {
                 Milestone::DeviceReady => Step::DeviceReady,
                 Milestone::WindowCreated => Step::WindowCreated,

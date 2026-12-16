@@ -1759,7 +1759,11 @@ impl Desktop {
             )
             .icon("DumpIcon")
             .disabled(!identity_ready || kernel);
-            items.push(if argus_core::dump::holds_credentials(&primary.name) {
+            #[cfg(windows)]
+            let credentials = argus_core::dump::holds_credentials(&primary.name);
+            #[cfg(not(windows))]
+            let credentials = false;
+            items.push(if credentials {
                 dump.disabled(true)
                     .detail(label("processes.menu.dumpCredentials"))
             } else {

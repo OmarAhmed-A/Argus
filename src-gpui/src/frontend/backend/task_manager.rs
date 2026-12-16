@@ -29,6 +29,7 @@ impl Desktop {
             })
             .await;
             let _ = this.update_in(cx, |this, window, cx| {
+                #[cfg(windows)]
                 let _stage =
                     gpui_windows::ui_activity::enter(gpui_windows::ui_activity::Stage::Ready);
                 this.task_manager.checking = false;

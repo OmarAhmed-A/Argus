@@ -2,6 +2,40 @@
 //! step files check it.
 use super::*;
 
+/// The graphics request the host made of the renderer, as the report shows it.
+mod graphics_request {
+    use serde_json::{Value, json};
+
+    #[cfg(windows)]
+    pub(super) fn software() -> bool {
+        gpui_kit::gpui::windows_software_rendering_requested()
+    }
+
+    #[cfg(windows)]
+    pub(super) fn adapter() -> Value {
+        match gpui_kit::gpui::windows_graphics_request() {
+            gpui_kit::gpui::WindowsGraphicsRequest::Auto => json!("auto"),
+            gpui_kit::gpui::WindowsGraphicsRequest::Software => json!("software"),
+            gpui_kit::gpui::WindowsGraphicsRequest::Adapter(target) => json!({
+                "vendorId": target.vendor_id,
+                "deviceId": target.device_id,
+                "subSysId": target.sub_sys_id,
+                "pci": target.pci,
+            }),
+        }
+    }
+
+    #[cfg(not(windows))]
+    pub(super) fn software() -> bool {
+        false
+    }
+
+    #[cfg(not(windows))]
+    pub(super) fn adapter() -> Value {
+        json!("auto")
+    }
+}
+
 impl Desktop {
     /// Prints the layout report for `inspectLayout`.
     pub(super) fn inspect_layout(
@@ -160,6 +194,9 @@ impl Desktop {
                 .unwrap_or_default();
             let about_max = f32::from(self.nav.about_scroll.max_offset().y);
             let about_offset = f32::from(self.nav.about_scroll.offset().y).abs();
+            #[cfg(not(windows))]
+            let native_window: Option<Value> = None;
+            #[cfg(windows)]
             let native_window = self.host.get_window("main").and_then(|native| {
                 use windows::Win32::{Foundation::RECT, UI::WindowsAndMessaging::*};
                 let hwnd = native.hwnd().ok()?;
@@ -193,18 +230,9 @@ impl Desktop {
                 "animations":{"ui":!cx.reduce_motion(),"window":crate::window_motion::enabled(),"charts":format!("{:?}",self.charts.clock.borrow().mode)},
                 "cpuTemperatureHistory":{"recentSamples":temperature.len().min(60),"recentMissing":temperature.iter().rev().take(60).filter(|(_,value)|value.is_none()).count(),"last":temperature.last().and_then(|(_,value)|*value)},
                 "systemBackdrop":crate::platform::supports_backdrop(),"backgroundAlpha":theme::Palette::current(cx).background.a,
-                "graphics":{"softwareRequested":gpui_kit::gpui::windows_software_rendering_requested(),
+                "graphics":{"softwareRequested":graphics_request::software(),
                     "software":window.gpu_specs().map(|specs| specs.is_software_emulated),
-                    "requestedAdapter":match gpui_kit::gpui::windows_graphics_request() {
-                        gpui_kit::gpui::WindowsGraphicsRequest::Auto => json!("auto"),
-                        gpui_kit::gpui::WindowsGraphicsRequest::Software => json!("software"),
-                        gpui_kit::gpui::WindowsGraphicsRequest::Adapter(target) => json!({
-                            "vendorId": target.vendor_id,
-                            "deviceId": target.device_id,
-                            "subSysId": target.sub_sys_id,
-                            "pci": target.pci,
-                        }),
-                    },
+                    "requestedAdapter":graphics_request::adapter(),
                     "adapter":window.windows_graphics_adapter().map(|target| json!({
                         "vendorId": target.vendor_id,
                         "deviceId": target.device_id,

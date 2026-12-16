@@ -1,8 +1,15 @@
+// Much of the shell integration is only reached from the Windows modules.
+#![cfg_attr(not(windows), allow(dead_code))]
+
+#[cfg(windows)]
 mod activation;
+#[cfg(windows)]
 mod admin;
 mod app_command;
 mod async_runtime;
+#[cfg(windows)]
 mod automation;
+#[cfg(windows)]
 mod autostart;
 mod catalog;
 mod commands;
@@ -16,38 +23,59 @@ mod graphics_startup;
 mod help;
 mod hotkey;
 mod installer;
+#[cfg(windows)]
 mod instance;
+#[cfg(windows)]
 mod leftovers;
 mod logging;
+#[cfg(windows)]
 mod memory_pressure;
 mod native_runtime;
+#[cfg(windows)]
 mod packaging;
 mod platform;
 mod regional;
 mod restart;
 mod sampler;
 mod settings;
+#[cfg(windows)]
 mod shell;
 mod startup_timeline;
+#[cfg(windows)]
 mod subclass;
 #[cfg(target_os = "windows")]
 mod system_fonts;
 mod task_manager_start;
 mod tasks;
 mod tray_anchor;
+#[cfg(windows)]
 mod ui_stall;
 mod update_check;
 mod update_signature;
 mod update_state;
 mod update_transport;
 mod updater;
+#[cfg(windows)]
 mod window_motion;
+#[cfg(windows)]
 mod window_picker;
+#[cfg(windows)]
 mod window_state;
+
+// Windows-only host features; other systems get inert stand-ins.
+#[cfg(not(windows))]
+mod unsupported;
+#[cfg(not(windows))]
+use unsupported::{
+    activation, admin, automation, autostart, instance, memory_pressure, packaging, shell,
+    system_fonts, ui_stall, window_motion, window_state,
+};
 
 include!(concat!(env!("OUT_DIR"), "/taskmgr-assets.rs"));
 
-use argus_core::{Collector, MetaStore, Snapshot, services::ServiceCatalog};
+#[cfg(windows)]
+use argus_core::Collector;
+use argus_core::{MetaStore, Snapshot, services::ServiceCatalog};
 use argus_service::RuleRunner;
 use native_runtime::{Channel, Host, HostEvent};
 use sampler::{Control, Sampler};
@@ -67,7 +95,10 @@ pub(crate) fn stop_network_session() {
     if NETWORK_OWNED.swap(false, Ordering::AcqRel)
         && let Some(session) = NETWORK_SESSION.get()
     {
+        #[cfg(windows)]
         argus_core::net_process::stop_session(session);
+        #[cfg(not(windows))]
+        let _ = session;
     }
 }
 pub struct HistoryDir {
@@ -205,10 +236,12 @@ pub fn run() -> anyhow::Result<()> {
         std::process::exit(code);
     }
     let paths = native_runtime::Paths::new(options.identifier.clone());
+    #[cfg(windows)]
     if std::env::args().any(|a| leftovers::is_close_arg(&a)) {
         leftovers::close_copies(&options.identifier);
         return Ok(());
     }
+    #[cfg(windows)]
     if !options.test {
         // Elevate scheduling priority at the start of GUI launch so
         // admin/instance/settings steps do not starve under 100% CPU load.
@@ -219,6 +252,8 @@ pub fn run() -> anyhow::Result<()> {
     if !restart::has_after_exit(&launch_args) && admin::route(&options.identifier, &launch_args) {
         return Ok(());
     }
+    // The single-instance lock is a Windows mechanism; other systems run each start.
+    #[cfg(windows)]
     let _owner = match instance::acquire(&options.identifier, &launch_args) {
         Ok(Some(owner)) => owner,
         Ok(None) => return Ok(()),
@@ -247,6 +282,7 @@ pub fn run() -> anyhow::Result<()> {
     settings::apply_graphics_settings(&initial_settings);
     // A test instance answers its test controls alone: the pointer of whoever
     // uses the desktop neither hovers, clicks, scrolls nor activates it.
+    #[cfg(windows)]
     gpui_kit::gpui::set_windows_system_pointer_ignored(options.test);
     logging::init(
         paths.app_log_dir()?.join("diagnostics"),
@@ -271,7 +307,11 @@ pub fn run() -> anyhow::Result<()> {
             options.test
         );
     };
+    #[cfg(windows)]
     let elevated = argus_core::privilege::is_elevated();
+    // shortcut: no privilege model off Windows yet, so never elevated; read the effective uid once the collector needs it.
+    #[cfg(not(windows))]
+    let elevated = false;
     diagnostics::log_environment(elevated);
     if let Err(session) = platform::require_interactive_desktop() {
         log_start(options.hidden);
@@ -286,11 +326,22 @@ pub fn run() -> anyhow::Result<()> {
     if !options.test {
         diagnostics::log_privileged_state();
     }
+    #[cfg(windows)]
     if !options.test && elevated {
         argus_core::privilege::enable_debug_privilege();
     }
+    #[cfg(windows)]
     let meta = argus_core::diagnostics::startup_phase("host.metadata", MetaStore::new);
+    #[cfg(not(windows))]
+    let meta = MetaStore::inactive();
     let rules = Arc::new(RuleRunner::spawn(elevated));
+    // shortcut: no native collector off Windows yet, so only fixture data is shown; use the Linux collector of argus-core when it lands.
+    #[cfg(not(windows))]
+    let sampler = {
+        log::info!(target: "argus_startup", "phase=host.sampler; fixture={}; native_collection=false", options.fixture.is_some());
+        Sampler::inactive()
+    };
+    #[cfg(windows)]
     let sampler = if options.fixture.is_some() {
         log::info!(target: "argus_startup", "phase=host.sampler; fixture=true; native_collection=false");
         Sampler::inactive()

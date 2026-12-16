@@ -61,6 +61,7 @@
   },
   "host": {
     "desktopShellTerminate": "L’Explorateur qui gère le bureau ne peut pas être arrêté directement. Utilisez « Redémarrer ».",
+    "unsupportedPlatform": "Cette fonction n'est pas prise en charge sur ce système.",
     "serviceReply": "Le service privilégié a renvoyé un résultat non reconnu ; mettez à jour le service.",
     "fileMissing": "Le fichier n’existe pas.",
     "noLogFolder": "Dossier des journaux introuvable.",

@@ -1219,6 +1219,7 @@ impl Failure {
         }
     }
 
+    #[cfg(windows)]
     /// A Windows error's message is in the system's language; its code is not.
     fn system(e: &windows::core::Error) -> Self {
         let code = e.code().0 as u32;
@@ -1229,6 +1230,7 @@ impl Failure {
     }
 }
 
+#[cfg(windows)]
 /// Checks the kept installer once more and runs it as earlier releases did:
 /// passive, in update mode, relaunching Argus as the user with our own
 /// arguments (the current ones may carry a one-time task manager handshake).
@@ -1312,6 +1314,7 @@ fn launch(app: &Host, ready: &Ready) -> Failure {
     crate::exit_now(app)
 }
 
+#[cfg(windows)]
 /// The kept installer, from its signature check until it has started. The
 /// file stays open without write or delete sharing: it cannot be written,
 /// renamed or replaced meanwhile, and no folder above it can be renamed
@@ -1333,6 +1336,7 @@ struct Held {
     path: PathBuf,
 }
 
+#[cfg(windows)]
 impl Held {
     /// Holds `file`, opened by the path `opened`. Fails with
     /// ERROR_STOPPED_ON_SYMLINK where the real path passes a reparse point
@@ -1353,6 +1357,7 @@ impl Held {
     }
 }
 
+#[cfg(windows)]
 /// Where an open file is, every link on the way resolved: `\\?\C:\…`, or
 /// `\\?\UNC\…` on a network share.
 fn final_path(file: &fs::File) -> std::io::Result<PathBuf> {
@@ -1384,6 +1389,7 @@ fn final_path(file: &fs::File) -> std::io::Result<PathBuf> {
     }
 }
 
+#[cfg(windows)]
 /// Fails where a folder on the real path `real` is a reparse point, a link
 /// or a volume mounted on a folder say: the open file keeps the folders from
 /// being renamed, not a link's target from changing. Only attributes are
@@ -1405,6 +1411,7 @@ fn no_links_on(real: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
 /// Whether `file` is a reparse point. One set after the file was opened,
 /// through a handle that only writes attributes (share modes do not keep
 /// that out), can make its path lead elsewhere.
@@ -1414,6 +1421,7 @@ fn reparse_point(file: &fs::File) -> std::io::Result<bool> {
     Ok(file.metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0)
 }
 
+#[cfg(windows)]
 /// The real path `real` (`\\?\…`) in the usual form the shell is given:
 /// only if that form leads to the same place (it drops the trailing dot of
 /// a folder's name, for one) and the file is still called `name`, whose
@@ -1443,10 +1451,22 @@ fn launch_path(real: &Path, name: &std::ffi::OsStr) -> Option<PathBuf> {
     (same && named).then_some(path)
 }
 
+#[cfg(windows)]
 /// Why a checked installer is not started: the way to it passes a link.
 fn linked() -> std::io::Error {
     use windows::Win32::Foundation::ERROR_STOPPED_ON_SYMLINK;
     std::io::Error::from_raw_os_error(ERROR_STOPPED_ON_SYMLINK.0 as i32)
+}
+
+/// Installers are Windows programs: nothing is started elsewhere, and the
+/// update offer is never made there (no release carries one for this system).
+#[cfg(not(windows))]
+fn launch(_app: &Host, _ready: &Ready) -> Failure {
+    let shown = argus_core::tr!("host.unsupportedPlatform");
+    Failure::Other {
+        logged: shown.clone().into(),
+        shown,
+    }
 }
 
 /// Whether the app was relaunched by an update started from the tray; clears the marker.

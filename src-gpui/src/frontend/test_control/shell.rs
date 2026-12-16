@@ -308,11 +308,14 @@ impl Desktop {
         {
             // Exercise synchronous WM_SIZE while GPUI's window is borrowed,
             // as happens when native placement is restored during startup.
+            #[cfg(windows)]
             self.host
                 .get_window("main")
                 .expect("test window")
                 .prepare_hidden_size(width as f32, height as f32)
                 .expect("isolated native resize");
+            #[cfg(not(windows))]
+            let _ = (width, height);
         }
         if self.options.fixture.is_some()
             && let Some(scale) = control["contentZoom"]

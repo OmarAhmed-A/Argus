@@ -17,6 +17,20 @@ pnpm check:portable
 
 CI 的 `check.yml` 运行同一项检查；`pnpm verify` 在这三个包有改动时运行它。
 
+## Linux（实验）
+
+`argus` 可在 Linux 上构建并运行（Wayland 或 X11，随 `WAYLAND_DISPLAY` 选择），用于核对界面：
+
+```sh
+cargo +stable build -p argus --bin argus
+ARGUS_TEST_DATA_ROOT=/tmp/argus-test target/debug/argus --test --identifier dev.argus.taskmanager.test.linux --fixture tools/window-probe/fixtures/desktop.json
+```
+
+- 采集层尚无 Linux 实现，宿主不启动采集，只显示模拟快照（`--fixture`）；无快照时各页为空。
+- 特权服务、管理员启动、任务管理器替换、托盘、任务栏与桌面监视、全局快捷键、窗口选取、应用内更新与 AI 客户端接入是 Windows 功能，`src-gpui/src/unsupported/` 与 `crates/argus-service/src/unsupported.rs` 以不执行任何操作的同名模块代替；界面中相应的设置项仍显示，操作返回“此系统不支持该功能”。
+- 数据目录依 XDG 规范：`APPDATA` 对应 `XDG_CONFIG_HOME`，`LOCALAPPDATA` 对应 `XDG_DATA_HOME`。
+- 新增只在 Windows 上可用的宿主能力时，给它的模块加 `#[cfg(windows)]`，并在 `unsupported/` 下提供调用方用到的同名接口。
+
 ## 构建脚本
 
 `scripts/build.mjs` 先构建任务管理器启动器与恢复程序，再将它们嵌入 `argus.exe`。`scripts/bundle.mjs` 调用 NSIS 生成安装包，并校验主程序 PE 架构，以及主程序从 `comctl32.dll` 导入的函数在系统自带的 5.82 版中均存在（原因见[程序资源与图标](#程序资源与图标)）。
