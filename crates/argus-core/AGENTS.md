@@ -3,6 +3,7 @@
 模块职责见 `docs/architecture/core.md`。
 
 - 只用 NT 原生接口与 Win32 API，不引入 WMI。标准用户权限下能工作是前提：打不开的进程或设备要降级处理（缺省该项），不要报错。
+- Linux 后端（`linux/`、`hardware/linux/`，`#[cfg(target_os = "linux")]`）只读 procfs 与 sysfs，进程名、路径与命令行只在实例首次出现时读取，周期读取的文件按“每进程三次读取”估算耗时（668 个进程约 11–17 ms，`examples/linux_tick.rs` 测量）。新增每进程文件前先量耗时；`/proc/[pid]/io` 对其他用户的进程不可读，读取失败后不再重试。
 - 保持与 UI 无关、数据结构可序列化：特权服务进程也调用这个 crate，结果经 IPC 传回界面。序列化数据模型（`Snapshot`、`ProcessRow`、`Hardware`、`ActionError`、`HandleReport`、`WatchView`、`HistorySeries` 等）与采集源特征（`CollectorWith`、`SystemSource`、`ProcessSource`、`GpuSource`、`HardwareSource`）无条件编译（`pnpm verify` 与 CI 以 `pnpm check:portable` 在 macOS 目标下核对），NT 与 Win32 采集及控制代码统一加 `#[cfg(windows)]`。操作、句柄扫描与特权服务控制链路不调用 `tr!` 预翻译错误文本，一律返回结构化枚举，在宿主边界 `src-gpui/src/errors.rs` 统一译为界面文案。
 - 改了 serde 类型要同步原生界面模型适配与相关测试。
 - 采样在采样线程上进行：`Collector::sample_unsealed` 在系统采样后立即调用 `ProcessSource::prefetch` 预取异步进程查询，使内核进程快照与 GPU 及硬件采样并行执行，稳态整份采样约 12–15 ms；窗口隐藏或最小化时（`Collector::set_background`）复用运行中实例已读的优先级与效率模式属性。新增采集项要量耗时；昂贵的改为按需查询（`details.rs` 的做法）或缓存后偶尔刷新（`services.rs`、`meta.rs` 的做法）。长期驻留缓存与进程突发后的高水位缓冲须有界回收（采样线程定期调用 `history::sweep_index_cache` 清理 45 秒未访问的日索引缓存、`services::sweep_caches` 清理超过 60 秒 TTL 的服务配置缓存，PDH 查询缓冲用 `pdh.rs` 的 `AlignedBuf::try_fit_windowed` 按滑动窗口峰值回缩）。

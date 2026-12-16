@@ -65,6 +65,27 @@
 | `nt.rs` | `#[cfg(windows)]` 原生系统结构与线程局部查询缓冲，布局按 phnt x64 版本 | 无 |
 | `util.rs` | `#[cfg(windows)]` 共用句柄关闭、UTF-16 与时间换算、`AlignedBuf` 与 WinRT 激活 | 无 |
 | `hardware/` | 性能页的设备数据 | [硬件采集](core/hardware.md) |
+| `linux/`、`hardware/linux/` | `#[cfg(target_os = "linux")]` Linux 采集后端 | [Linux 采集后端](#linux-采集后端) |
+
+## Linux 采集后端
+
+Linux 上 `Collector` 由 `linux/` 与 `hardware/linux/` 的采集源组成，直接读取 procfs 与 sysfs，不依赖外部命令；数据模型、`CollectorWith` 与历史记录与 Windows 共用。
+
+| 数据 | 来源 | 说明 |
+| --- | --- | --- |
+| 进程 | `/proc/[pid]/{stat,statm,io}` | 每次采样读取这三个文件；名称、映像路径、命令行与所属会话仅在实例首次出现时读取。`statm` 在驻留与虚拟大小不变时每 5 次采样才重读。实例以 `pid:启动节拍` 标识，创建时间由启动时刻与 `starttime` 换算 |
+| CPU | `/proc/stat` | 总占用与逐核占用取相邻采样的差值，内核占比含 `system`、`irq`、`softirq` |
+| 内存 | `/proc/meminfo`、`/sys/block/zram*/mm_stat` | 已提交取内存与交换区的已用量，上限取内存与交换区容量之和；zram 对应内存压缩 |
+| 磁盘 | `/proc/diskstats`、`/sys/block`、`/proc/self/mountinfo` | 卷列表为挂载点，经 `slaves` 解析 LUKS 与 LVM；NVMe 与支持 `drivetemp` 的固态硬盘经 hwmon 读取温度，每 10 秒一次，机械硬盘不查询 |
+| 网络 | `/proc/net/dev`、`/sys/class/net`、`getifaddrs` | 仅列出物理网卡与 VPN 隧道 |
+| 显卡 | `/sys/class/drm` | 名称取自 `pci.ids`；amdgpu 提供占用、显存与功耗，其余驱动提供 hwmon 与 i915 频率 |
+| 电池 | `/sys/class/power_supply` | 单位换算为毫瓦时与毫瓦 |
+| 处理器传感器 | cpufreq、powercap（RAPL）、hwmon（`coretemp`、`k10temp`） | 温度每 2 秒读取一次，读取每个核心的温度会让内核逐核查询 |
+| 会话 | `/run/systemd/sessions` | 每 2 秒读取一次 |
+
+进程操作（结束、优先级、暂停与恢复）在 `linux/actions.rs`，经 pidfd 固定进程后核对创建时间再发送信号。结束使用 `SIGKILL`，暂停与恢复使用 `SIGSTOP`、`SIGCONT`，优先级映射为 nice 值并逐线程设置；`base_priority` 反向映射为 Windows 的优先级类别数值。
+
+当前为空或缺省的项：服务（SCM）、启动项、UWP 包、进程句柄数、进程网络与进程 GPU 占用、任务栏窗口（因此没有“应用”分组）、文件版本与图标、内存条详情（需读取 SMBIOS 的管理员权限）、NPU、逐核 C 状态、`io_other`、效率模式与 I/O 优先级。
 
 ## 诊断与文案
 
@@ -98,6 +119,7 @@
 | `cpu_idle` | 逐秒对照 Argus 的 CPU 占用与旧空闲计数、`% Processor Time`、`% Processor Utility`、进程合计和空闲周期 |
 | `cpu_identity` | 以普通权限打印 CPU 型号、基准频率及其来源、物理与逻辑处理器数，并连续四次输出 Windows 报告的空闲状态驻留比例 |
 | `process_columns` | 核对进程的附加计数，测量快照的采样耗时 |
+| `linux_tick` | 仅 Linux：打印快照摘要，并测量单次采样的耗时与 CPU 时间 |
 | `sampling_cadence` | 测量快照间隔与分项耗时，不输出进程与设备的身份 |
 | `process_sources` | 只读对照完整快照、身份枚举与轻量名单加逐进程计数三条进程采集路径 |
 | `process_watch` | 用自身启动的辅助进程实测进程观察：内存增减、采样空缺、实例退出、停止与删除 |
