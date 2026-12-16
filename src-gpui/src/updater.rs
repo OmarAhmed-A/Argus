@@ -171,6 +171,10 @@ pub fn init_updates(identifier: &str, settings_unread: bool) -> (Updates, bool) 
         .unwrap_or_default()
         .is_empty();
     let disabled = disabled_reason(cfg!(debug_assertions), key_empty, settings_unread);
+    // Releases are Windows installers only: off Windows nothing is checked or
+    // downloaded, so this build makes no network requests.
+    #[cfg(not(windows))]
+    let disabled = disabled.or_else(|| Some(tr!("host.unsupportedPlatform")));
     let status = UpdateStatus {
         state: if disabled.is_some() {
             UpdatePhase::Disabled
