@@ -1454,10 +1454,12 @@ pub fn open_log_dir(shell: &dyn ShellPort, app_log_dir: &Path) -> Result<(), Str
 pub fn list_services(services: &ServiceCatalog) -> Result<Vec<ServiceInfo>, AppActionError> {
     #[cfg(windows)]
     let raw = services.list();
+    // No SCM off Windows: there are no Windows services to list, which the home
+    // page asks for at startup, so this is an empty list rather than an error.
     #[cfg(not(windows))]
-    let raw = {
+    let raw: Result<Vec<ServiceInfo>, ActionError> = {
         let _ = services;
-        unsupported()
+        Ok(Vec::new())
     };
     action_result(
         "list Windows services",

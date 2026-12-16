@@ -335,8 +335,15 @@ pub fn run() -> anyhow::Result<()> {
     #[cfg(not(windows))]
     let meta = MetaStore::inactive();
     let rules = Arc::new(RuleRunner::spawn(elevated));
-    // shortcut: no native collector off Windows yet, so only fixture data is shown; use the Linux collector of argus-core when it lands.
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    let sampler = if options.fixture.is_some() {
+        log::info!(target: "argus_startup", "phase=host.sampler; fixture=true; native_collection=false");
+        Sampler::inactive()
+    } else {
+        let meta = meta.clone();
+        Sampler::spawn(move || argus_core::Collector::new(meta), rules.clone())
+    };
+    #[cfg(not(any(windows, target_os = "linux")))]
     let sampler = {
         log::info!(target: "argus_startup", "phase=host.sampler; fixture={}; native_collection=false", options.fixture.is_some());
         Sampler::inactive()

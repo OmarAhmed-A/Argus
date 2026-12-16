@@ -196,6 +196,8 @@ impl RuleRunner {
 
     pub fn set_rules(&self, _rules: Vec<argus_core::rules::ProcessRule>) {}
 
+    pub fn observe(&self, _processes: &[argus_core::ProcessRow]) {}
+
     pub fn stats(&self) -> std::collections::HashMap<String, argus_core::rules::RuleStats> {
         Default::default()
     }

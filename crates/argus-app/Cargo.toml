@@ -16,6 +16,9 @@ sha2 = "0.11.1"
 time = { version = "0.3", features = ["parsing", "local-offset"] }
 zeroize = "1.9"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+argus-service = { path = "../argus-service" }
+
 [target.'cfg(windows)'.dependencies]
 argus-service = { path = "../argus-service" }
 windows.workspace = true
