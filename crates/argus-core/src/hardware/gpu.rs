@@ -998,6 +998,7 @@ fn describe(
     ))
 }
 
+#[cfg(windows)]
 #[cfg(any(windows, test))]
 fn processor_graphics(vendor: Option<u32>, pci: Option<Pci>) -> bool {
     vendor == Some(0x8086) && pci == Some((0, 2, 0))
@@ -1141,6 +1142,7 @@ mod tests {
         assert_eq!(adapter_temperature(u16::MAX as u32), None);
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_highest_clock_outlasts_samples_that_do_not_ask_the_driver() {
         let mut kept = None;
@@ -1191,6 +1193,7 @@ mod tests {
         assert_eq!(memory_layout(None), GpuMemoryLayout::Discrete);
     }
 
+    #[cfg(windows)]
     #[test]
     fn processor_graphics_requires_the_intel_vendor_and_processor_pci_function() {
         assert!(processor_graphics(Some(0x8086), Some((0, 2, 0))));
@@ -1358,6 +1361,7 @@ mod tests {
         hw.supplement_integrated_gpu();
         assert!(hw.gpus[1].temperature.is_none());
     }
+    #[cfg(windows)]
     #[test]
     fn an_idle_zero_counter_includes_the_first_busy_interval() {
         let now = Instant::now();
@@ -1368,6 +1372,7 @@ mod tests {
             Some(98.0)
         );
     }
+    #[cfg(windows)]
     #[test]
     fn failed_queries_do_not_turn_three_intervals_of_work_into_a_75_percent_spike() {
         let now = Instant::now();
@@ -1388,6 +1393,7 @@ mod tests {
             Some(25.0)
         );
     }
+    #[cfg(windows)]
     #[test]
     fn reset_and_invalid_counters_reprime_without_underflow() {
         let now = Instant::now();

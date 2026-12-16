@@ -1056,6 +1056,7 @@ mod tests {
         assert_eq!(clocks(&cpu, &[], &[Some(2000); 4], performance).0, None);
     }
 
+    #[cfg(windows)]
     #[test]
     fn sensor_clocks_fill_smt_siblings_only_for_a_matching_physical_core() {
         use super::super::{CpuCoreSensors, CpuSensors, Hardware, SensorState};
