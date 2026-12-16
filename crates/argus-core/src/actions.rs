@@ -30,6 +30,10 @@ use crate::process::{io_priority, list_lineage, memory_priority};
 #[cfg(windows)]
 use crate::util::{OwnedHandle, filetime_ticks};
 
+#[cfg(target_os = "linux")]
+pub use crate::linux::actions::{
+    end_and_wait, set_priority, set_suspended, terminate, terminate_quiet_denied,
+};
 pub use crate::error::ActionError;
 pub use crate::process::{IoPriority, MemoryPriority};
 

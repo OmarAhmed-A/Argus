@@ -1,4 +1,5 @@
-//! Argus core: system data collection and process control for Windows.
+//! Argus core: system data collection and process control for Windows, with a
+//! native procfs/sysfs backend on Linux (`linux`).
 //!
 //! This crate is deliberately UI-agnostic. Everything here can later move into
 //! a privileged service process and be driven over IPC without changes to the
@@ -31,6 +32,8 @@ pub mod i18n;
 pub mod identity;
 pub mod inspector;
 pub mod leaks;
+#[cfg(target_os = "linux")]
+pub mod linux;
 pub mod meta;
 pub mod monitors;
 #[cfg(windows)]
@@ -61,7 +64,7 @@ mod util;
 pub mod watch;
 mod webview;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub use collector::Collector;
 pub use collector::{
     CollectorWith, GpuSource, HardwareSource, ProcessSource, Snapshot, SnapshotBuilder,

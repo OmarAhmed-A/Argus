@@ -10,6 +10,8 @@ mod disk;
 pub mod disk_details;
 mod gpu;
 mod kernel_sensors;
+#[cfg(target_os = "linux")]
+mod linux;
 mod memory;
 mod net;
 mod npu;
@@ -45,6 +47,8 @@ pub use kernel_sensors::{
     CpuLimitReason, CpuLimitStatus, CpuMetric, CpuMetricKind, CpuSensorSource, CpuSensors,
     IntegratedGpuLimit, IntegratedGpuLimitReason, IntegratedGpuSensors, SensorState, SmuState,
 };
+#[cfg(target_os = "linux")]
+pub use linux::LinuxHardwareTracker;
 pub use memory::MemoryInfo;
 pub use net::{NicInfo, NicStats};
 pub use npu::NpuStats;

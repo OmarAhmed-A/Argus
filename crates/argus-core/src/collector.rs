@@ -19,7 +19,7 @@ use crate::hardware::Hardware;
 #[cfg(windows)]
 use crate::hardware::{BusyGpuSet, HardwareTracker};
 use crate::leaks::{Leak, LeakTracker};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 use crate::meta::MetaStore;
 #[cfg(windows)]
 use crate::net_process::{LocalTrace, NetworkFailure, NetworkRetry, NetworkTracker, StartError};
@@ -212,6 +212,14 @@ impl HardwareSource for HardwareTracker {
 #[cfg(windows)]
 pub type Collector =
     CollectorWith<WinSystemSource, ProcessTracker, GpuProcessTracker, HardwareTracker>;
+
+#[cfg(target_os = "linux")]
+pub type Collector = CollectorWith<
+    crate::linux::LinuxSystemSource,
+    crate::linux::LinuxProcessTracker,
+    crate::linux::NoGpuSource,
+    crate::hardware::LinuxHardwareTracker,
+>;
 
 /// Local ETW only. The service can supply readings independently of this state.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -462,6 +470,31 @@ impl Collector {
     pub fn poll_process_network(&mut self) -> LocalNetworkState {
         self.network.poll(Instant::now(), NetworkTracker::try_start);
         self.network.state
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Collector {
+    /// Creates a collector and takes a priming sample, so the first real
+    /// snapshot already has meaningful rates. The metadata store has nothing
+    /// to resolve on Linux yet (no file version or icon source).
+    pub fn new(_meta: Arc<MetaStore>) -> Self {
+        let system = crate::linux::LinuxSystemSource::new();
+        let mut processes = crate::linux::LinuxProcessTracker::new();
+        processes.sample(system.logical_cpus(), system.precise_idle_fraction());
+        let hardware = crate::hardware::LinuxHardwareTracker::new();
+        Self::with_sources(system, processes, hardware, None)
+    }
+
+    /// There is no per-process network source on Linux.
+    pub fn enable_process_network(&mut self, _session_name: &str) -> bool {
+        false
+    }
+
+    pub fn defer_process_network(&mut self, _name: &str, _elevated: bool, _ownership: fn(bool)) {}
+
+    pub fn poll_process_network(&mut self) -> LocalNetworkState {
+        LocalNetworkState::Unknown
     }
 }
 
