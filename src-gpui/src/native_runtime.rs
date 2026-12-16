@@ -1,4 +1,6 @@
 //! Application services and local notifications, independent of a browser runtime.
+#[cfg(not(windows))]
+use crate::unsupported::Hwnd as HWND;
 use crate::{
     AppState, HistoryDir, Latest,
     hotkey::HotkeyState,
@@ -15,6 +17,7 @@ use std::{
     },
 };
 pub use url::Url;
+#[cfg(windows)]
 use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
 
 pub type Result<T> = anyhow::Result<T>;
@@ -37,6 +40,31 @@ impl Paths {
 /// Test identities may keep their folders below a root of their own, so that a
 /// sandbox without access to the real application-data folders can run them.
 const TEST_DATA_ROOT: &str = "ARGUS_TEST_DATA_ROOT";
+/// Where `%APPDATA%` and `%LOCALAPPDATA%` lie on a system that follows the
+/// XDG base directories: the configuration and the data home.
+#[cfg(not(windows))]
+fn xdg_base(
+    base: &str,
+    variable: &impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Option<std::ffi::OsString> {
+    let (own, below_home) = match base {
+        "APPDATA" => ("XDG_CONFIG_HOME", ".config"),
+        "LOCALAPPDATA" => ("XDG_DATA_HOME", ".local/share"),
+        _ => return None,
+    };
+    variable(own)
+        .filter(|dir| !dir.is_empty())
+        .or_else(|| variable("HOME").map(|home| PathBuf::from(home).join(below_home).into()))
+}
+
+#[cfg(windows)]
+fn xdg_base(
+    _base: &str,
+    _variable: &impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Option<std::ffi::OsString> {
+    None
+}
+
 impl Paths {
     fn directory(&self, base: &str) -> Result<PathBuf> {
         self.directory_in(base, |name| std::env::var_os(name))
@@ -55,6 +83,7 @@ impl Paths {
         }
         Ok(PathBuf::from(
             variable(base)
+                .or_else(|| xdg_base(base, &variable))
                 .ok_or_else(|| anyhow::anyhow!("application data directory unavailable"))?,
         )
         .join(&self.id))
@@ -392,6 +421,7 @@ pub struct NativeWindow {
 }
 impl NativeWindow {
     /// GPUI defers hidden-window placement until activation. Size it without showing or activating it.
+    #[cfg(windows)]
     pub fn prepare_hidden_size(&self, width: f32, height: f32) -> Result<()> {
         use windows::Win32::{Foundation::RECT, UI::HiDpi::GetDpiForWindow};
         unsafe {
@@ -422,13 +452,29 @@ impl NativeWindow {
         &self.host
     }
 
+    /// Without a tray to hide it in, the window is always on show.
+    #[cfg(not(windows))]
+    pub fn is_visible(&self) -> Result<bool> {
+        self.hwnd().map(|_| true)
+    }
+    #[cfg(not(windows))]
+    pub fn is_minimized(&self) -> Result<bool> {
+        self.hwnd().map(|_| false)
+    }
+    #[cfg(not(windows))]
+    pub fn set_title(&self, _title: &str) -> Result<()> {
+        self.hwnd().map(|_| ())
+    }
+    #[cfg(windows)]
     pub fn is_visible(&self) -> Result<bool> {
         Ok(unsafe { IsWindowVisible(self.hwnd()?).as_bool() })
     }
+    #[cfg(windows)]
     pub fn is_minimized(&self) -> Result<bool> {
         Ok(unsafe { IsIconic(self.hwnd()?).as_bool() })
     }
 
+    #[cfg(windows)]
     pub fn set_title(&self, title: &str) -> Result<()> {
         let text: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
         unsafe {

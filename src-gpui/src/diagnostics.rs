@@ -10,15 +10,20 @@ use std::{fs::File, io::Read};
 
 use argus_core::{Snapshot, collector::LocalNetworkState, hardware::GpuPowerSource};
 use sha2::{Digest, Sha256};
+#[cfg(windows)]
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
+#[cfg(windows)]
 use windows::Win32::Security::{
     GetTokenInformation, TOKEN_ELEVATION_TYPE, TOKEN_QUERY, TokenElevationType,
     TokenElevationTypeDefault, TokenElevationTypeFull, TokenElevationTypeLimited,
 };
+#[cfg(windows)]
 use windows::Win32::System::Registry::{
     HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
 };
+#[cfg(windows)]
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+#[cfg(windows)]
 use windows::core::{PCWSTR, w};
 
 /// One line about the system Argus runs on.
@@ -44,6 +49,17 @@ pub(crate) fn windows_version() -> Option<&'static str> {
     VERSION.get_or_init(read_windows_version).as_deref()
 }
 
+/// The distribution's name from `os-release`, where there is no Windows
+/// version to name.
+#[cfg(not(windows))]
+fn read_windows_version() -> Option<String> {
+    let text = std::fs::read_to_string("/etc/os-release").ok()?;
+    text.lines()
+        .find_map(|line| line.strip_prefix("PRETTY_NAME="))
+        .map(|name| name.trim_matches('"').to_owned())
+}
+
+#[cfg(windows)]
 fn read_windows_version() -> Option<String> {
     const KEY: PCWSTR = w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
     let text = |name: PCWSTR| {
@@ -97,8 +113,14 @@ fn read_windows_version() -> Option<String> {
     Some(format!("{name}{release} (build {build}{ubr})"))
 }
 
+#[cfg(not(windows))]
+fn token_kind() -> &'static str {
+    "no split token"
+}
+
 /// Whether the account has a split token (UAC) and which half Argus runs with:
 /// it decides how the task manager replacement starts the interface.
+#[cfg(windows)]
 fn token_kind() -> &'static str {
     let mut token = HANDLE::default();
     if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }.is_err() {
@@ -272,9 +294,13 @@ fn executable_fingerprint() -> std::io::Result<String> {
 
 /// The privileged service and the task manager replacement, as Argus finds
 /// them at start. Both checks can take a moment, so this runs on its own thread.
+#[cfg(not(windows))]
+pub fn log_privileged_state() {}
+
+#[cfg(windows)]
 pub fn log_privileged_state() {
     std::thread::spawn(|| {
-        argus_core::privilege::lower_current_thread_priority();
+        crate::platform::lower_current_thread_priority();
         // Test packages can share a release number. Hash the running image,
         // including a task-manager copy, off the UI and sampling threads.
         match executable_fingerprint() {

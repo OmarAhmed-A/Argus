@@ -6,7 +6,9 @@ use argus_core::actions::ActionError;
 use argus_core::filelock::RestartManagerError;
 use argus_core::handles::{HandleFailure, HandleScanIssue};
 use argus_core::{os_message, tr};
+#[cfg(windows)]
 use argus_service::taskmgr::{self, Cause, ConflictDebugger, ConflictKind, TaskmgrDetail};
+#[cfg(windows)]
 use argus_service::{AdminError, DriverError, ForeignDriverReason, ServiceIssue, UnsafeReason};
 
 use crate::help::{Guided, Help};
@@ -163,6 +165,7 @@ pub(crate) fn format_transfer_error(op: TransferOp, error: &TransferError) -> St
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn format_service_issue(issue: &ServiceIssue) -> String {
     match issue {
         ServiceIssue::Busy => tr!("service.busy"),
@@ -231,6 +234,7 @@ pub(crate) fn format_service_issue(issue: &ServiceIssue) -> String {
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn format_driver_error(error: &DriverError) -> String {
     match error {
         DriverError::Unsupported => {
@@ -314,6 +318,7 @@ pub(crate) fn format_driver_error(error: &DriverError) -> String {
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn format_admin_error(error: &AdminError) -> String {
     match error {
         AdminError::Development => tr!("admin.development"),
@@ -327,6 +332,7 @@ pub(crate) fn format_admin_error(error: &AdminError) -> String {
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn format_taskmgr_error(error: &taskmgr::Error) -> String {
     use taskmgr::Error;
     match error {
@@ -485,6 +491,7 @@ pub(crate) fn format_taskmgr_error(error: &taskmgr::Error) -> String {
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn format_taskmgr_detail(detail: &TaskmgrDetail) -> String {
     match detail {
         TaskmgrDetail::Native => tr!("taskManager.status.native"),
@@ -552,18 +559,22 @@ pub(crate) fn format_taskmgr_detail(detail: &TaskmgrDetail) -> String {
 // the error, for the cards that link to it. Only errors the user can act on
 // have one.
 
+#[cfg(windows)]
 pub(crate) fn service_failure(issue: &ServiceIssue) -> Guided {
     Guided::new(format_service_issue(issue), service_issue_help(issue))
 }
 
+#[cfg(windows)]
 pub(crate) fn admin_failure(error: &AdminError) -> Guided {
     Guided::new(format_admin_error(error), admin_error_help(error))
 }
 
+#[cfg(windows)]
 pub(crate) fn taskmgr_failure(error: &taskmgr::Error) -> Guided {
     Guided::new(format_taskmgr_error(error), taskmgr_error_help(error))
 }
 
+#[cfg(windows)]
 /// A protected folder or something in it that failed the check, and why.
 fn folder_help(reason: Option<UnsafeReason>, item: Option<bool>) -> Help {
     match (item, reason) {
@@ -576,6 +587,7 @@ fn folder_help(reason: Option<UnsafeReason>, item: Option<bool>) -> Help {
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn service_issue_help(issue: &ServiceIssue) -> Option<Help> {
     match issue {
         ServiceIssue::UnsafePath { reason, item, .. } => Some(folder_help(*reason, *item)),
@@ -604,6 +616,7 @@ pub(crate) fn service_issue_help(issue: &ServiceIssue) -> Option<Help> {
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn admin_error_help(error: &AdminError) -> Option<Help> {
     match error {
         AdminError::StandardAccount => Some(Help::StandardAccount),
@@ -616,6 +629,7 @@ pub(crate) fn admin_error_help(error: &AdminError) -> Option<Help> {
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn driver_error_help(error: &DriverError) -> Option<Help> {
     match error {
         DriverError::UnsafeDriverPath { reason, item, .. } => Some(folder_help(*reason, *item)),
@@ -633,6 +647,7 @@ pub(crate) fn driver_error_help(error: &DriverError) -> Option<Help> {
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn taskmgr_error_help(error: &taskmgr::Error) -> Option<Help> {
     use taskmgr::Error;
     match error {
@@ -658,6 +673,7 @@ pub(crate) fn taskmgr_error_help(error: &taskmgr::Error) -> Option<Help> {
     }
 }
 
+#[cfg(windows)]
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
@@ -798,3 +814,57 @@ mod tests {
         assert_ne!(missing_with_path, missing_without_path);
     }
 }
+
+// The privileged service, the administrator start and the task manager
+// replacement are Windows features: what they fail with here is only that.
+#[cfg(not(windows))]
+mod unsupported {
+    use super::*;
+    use argus_service::taskmgr::{Error as TaskmgrError, TaskmgrDetail};
+    use argus_service::{AdminError, ServiceIssue};
+
+    fn unsupported() -> String {
+        tr!("host.unsupportedPlatform")
+    }
+
+    pub(crate) fn format_service_issue(_: &ServiceIssue) -> String {
+        unsupported()
+    }
+
+    pub(crate) fn format_admin_error(_: &AdminError) -> String {
+        unsupported()
+    }
+
+    pub(crate) fn format_taskmgr_error(_: &TaskmgrError) -> String {
+        unsupported()
+    }
+
+    pub(crate) fn format_taskmgr_detail(detail: &TaskmgrDetail) -> String {
+        match detail {
+            TaskmgrDetail::Native => String::new(),
+            TaskmgrDetail::Text { message } => message.clone(),
+        }
+    }
+
+    pub(crate) fn service_failure(_: &ServiceIssue) -> Guided {
+        unsupported().into()
+    }
+
+    pub(crate) fn admin_failure(_: &AdminError) -> Guided {
+        unsupported().into()
+    }
+
+    pub(crate) fn taskmgr_failure(_: &TaskmgrError) -> Guided {
+        unsupported().into()
+    }
+
+    pub(crate) fn service_issue_help(_: &ServiceIssue) -> Option<Help> {
+        None
+    }
+
+    pub(crate) fn admin_error_help(_: &AdminError) -> Option<Help> {
+        None
+    }
+}
+#[cfg(not(windows))]
+pub(crate) use unsupported::*;

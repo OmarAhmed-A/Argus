@@ -13,12 +13,13 @@ use crate::native_runtime::Host;
 use crate::settings::{Settings, TaskbarMonitor, Theme};
 
 use argus_app::commands as app_commands;
-use argus_app::ports::{
-    PrivilegeRouter, PrivilegedOperation, PrivilegedReply, PrivilegedRoute, ShellPort,
-};
+#[cfg(windows)]
+use argus_app::ports::PrivilegedReply;
+use argus_app::ports::{PrivilegeRouter, PrivilegedOperation, PrivilegedRoute, ShellPort};
 use argus_core::actions::ActionError;
 use argus_core::handles::HandleReport;
 use argus_core::{os_message, tr};
+#[cfg(windows)]
 use argus_service::{Operation, Reply, Routed};
 
 pub use dispatch::{OnMain, execute, execute_on_main};
@@ -136,12 +137,20 @@ impl ShellPort for HostShellPort<'_> {
     }
 
     fn windows_system_pointer_ignored(&self) -> bool {
-        gpui_kit::gpui::windows_system_pointer_ignored()
+        #[cfg(windows)]
+        {
+            gpui_kit::gpui::windows_system_pointer_ignored()
+        }
+        #[cfg(not(windows))]
+        {
+            false
+        }
     }
 }
 
 pub(super) struct ServicePrivilegeRouter;
 
+#[cfg(windows)]
 fn to_service_operation(op: &PrivilegedOperation) -> Operation {
     match op {
         PrivilegedOperation::Terminate { pid, create_time } => Operation::Terminate {
@@ -224,6 +233,7 @@ fn to_service_operation(op: &PrivilegedOperation) -> Operation {
     }
 }
 
+#[cfg(windows)]
 impl PrivilegeRouter for ServicePrivilegeRouter {
     fn is_own_service(&self, name: &str) -> bool {
         argus_service::is_own_service(name)
@@ -264,6 +274,43 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
 
     fn kernel_sensors_diagnostic_status(&self) -> String {
         argus_service::driver::diagnostic_status()
+    }
+
+    fn find_handle_lockers(&self, paths: Vec<String>) -> HandleReport {
+        argus_service::find_handle_lockers(paths)
+    }
+}
+
+/// No privileged service exists here: every operation is the host's own, and
+/// the kernel sensors, which need a driver of it, are off.
+#[cfg(not(windows))]
+impl PrivilegeRouter for ServicePrivilegeRouter {
+    fn is_own_service(&self, name: &str) -> bool {
+        argus_service::is_own_service(name)
+    }
+
+    fn validate_operation(&self, _op: &PrivilegedOperation) -> Result<(), ActionError> {
+        Ok(())
+    }
+
+    fn route(&self, _op: &PrivilegedOperation) -> Result<PrivilegedRoute, String> {
+        Ok(PrivilegedRoute::Absent)
+    }
+
+    fn ensure_kernel_sensors_ready(
+        &self,
+        _replace: bool,
+    ) -> Result<(), argus_app::ports::KernelSensorError> {
+        Err(argus_app::ports::KernelSensorError {
+            message: tr!("host.unsupportedPlatform"),
+            reboot_required: false,
+            replaceable: false,
+            help: None,
+        })
+    }
+
+    fn kernel_sensors_diagnostic_status(&self) -> String {
+        "unsupported".into()
     }
 
     fn find_handle_lockers(&self, paths: Vec<String>) -> HandleReport {
