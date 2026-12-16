@@ -61,6 +61,7 @@
   },
   "host": {
     "desktopShellTerminate": "El Explorador que gestiona el escritorio no se puede finalizar directamente. Utilice «Reiniciar».",
+    "unsupportedPlatform": "Esta función no es compatible con este sistema.",
     "serviceReply": "El servicio privilegiado ha devuelto un resultado no reconocido; actualice el servicio.",
     "fileMissing": "El archivo no existe.",
     "noLogFolder": "No se encontró la carpeta de registro.",

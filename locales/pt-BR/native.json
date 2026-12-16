@@ -61,6 +61,7 @@
   },
   "host": {
     "desktopShellTerminate": "Não é possível encerrar o Explorador da área de trabalho diretamente. Use “Reiniciar”.",
+    "unsupportedPlatform": "Este recurso não é compatível com este sistema.",
     "serviceReply": "O serviço privilegiado retornou um resultado não reconhecido; atualize o serviço.",
     "fileMissing": "O arquivo não existe.",
     "noLogFolder": "Não foi possível encontrar a pasta de logs.",
