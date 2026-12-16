@@ -252,7 +252,15 @@ pub fn run() -> anyhow::Result<()> {
     if !restart::has_after_exit(&launch_args) && admin::route(&options.identifier, &launch_args) {
         return Ok(());
     }
-    // The single-instance lock is a Windows mechanism; other systems run each start.
+    #[cfg(not(windows))]
+    let _owner = match instance::acquire(&paths.app_config_dir()?, &options.identifier) {
+        Ok(Some(lock)) => lock,
+        Ok(None) => {
+            eprintln!("Argus is already running ({})", options.identifier);
+            return Ok(());
+        }
+        Err(error) => return Err(anyhow::anyhow!("single-instance lock failed: {error}")),
+    };
     #[cfg(windows)]
     let _owner = match instance::acquire(&options.identifier, &launch_args) {
         Ok(Some(owner)) => owner,
