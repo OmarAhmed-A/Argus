@@ -63,6 +63,7 @@ impl Desktop {
                     .flex_grow(1.)
                     .min_w_0()
                     .window_control_area(WindowControlArea::Drag)
+                    .when(!cfg!(windows), drag_moves_window)
                     .child(content),
             )
             .child(
@@ -78,7 +79,8 @@ impl Desktop {
                         div()
                             .w_full()
                             .flex_grow(1.)
-                            .window_control_area(WindowControlArea::Drag),
+                            .window_control_area(WindowControlArea::Drag)
+                            .when(!cfg!(windows), drag_moves_window),
                     ),
             )
     }
@@ -112,6 +114,17 @@ impl Desktop {
         let native = |id, area, glyph: IconName, colors| {
             button(id, colors)
                 .window_control_area(area)
+                .when(!cfg!(windows), |b| {
+                    // Off Windows nothing hit-tests the caption areas: the
+                    // buttons act themselves.
+                    b.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |this, _, window, cx| match area {
+                            WindowControlArea::Min => window.minimize_window(),
+                            WindowControlArea::Max => window.zoom_window(),
+                            WindowControlArea::Close => this.quit_when_settled(cx),
+                            WindowControlArea::Drag => {}
+                        }))
+                })
                 .child(Icon::new(glyph).small())
         };
         let on_top = self.keeps_on_top();
@@ -179,4 +192,32 @@ impl Desktop {
                 close,
             ))
     }
+}
+
+thread_local! {
+    /// A left press landed on a drag area and the pointer has not moved yet.
+    static DRAG_ARMED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Off Windows the platform ignores `WindowControlArea::Drag`: a press there
+/// followed by a move starts the compositor's window move, and a double click
+/// maximizes or restores. The move waits for the pointer to move, so a click
+/// on a control inside the area (the search box) still reaches it.
+pub(super) fn drag_moves_window<E: InteractiveElement>(element: E) -> E {
+    element
+        .on_mouse_down(MouseButton::Left, |event, window, _| {
+            if event.click_count == 2 {
+                DRAG_ARMED.set(false);
+                window.zoom_window();
+            } else {
+                DRAG_ARMED.set(true);
+            }
+        })
+        .on_mouse_up(MouseButton::Left, |_, _, _| DRAG_ARMED.set(false))
+        .on_mouse_move(|event, window, _| {
+            if DRAG_ARMED.get() && event.pressed_button == Some(MouseButton::Left) {
+                DRAG_ARMED.set(false);
+                window.start_window_move();
+            }
+        })
 }

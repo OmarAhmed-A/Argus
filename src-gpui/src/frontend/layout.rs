@@ -1097,6 +1097,7 @@ impl Desktop {
             .min_w(px(BAR_STRETCH))
             .h(px(32.))
             .window_control_area(WindowControlArea::Drag)
+            .when(!cfg!(windows), super::caption::drag_moves_window)
             .child(probe(2));
         div()
             .relative()
